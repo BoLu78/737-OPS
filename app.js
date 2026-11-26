@@ -541,6 +541,7 @@ const TRIP_INFO_B737_SPARE_MLG_LOADED_NOTE_LINES = [
   "SPARE WHEELS LOADED, 150KG, HOLD 2",
 ];
 const TRIP_INFO_B737_SPARE_MLG_AIRCRAFT = ["I-NEOU", "I-NEOZ"];
+const TRIP_INFO_B737_SPARE_MLG_LOADED_KG = 150;
 const TRIP_INFO_B737_SPARE_MLG_CORRECTION = {
   dowKg: -150,
   doiValue: 0.8,
@@ -3645,7 +3646,7 @@ function tripInfoBuildRemarksBoxContentMarkup(remarksBox, data, bodyFontSize) {
     return "";
   }
 
-  const remarksWrapWidth = 35;
+  const remarksWrapWidth = 31;
   const remarksScale = tripInfoGetRemarksRenderScale(
     tripInfoEstimateRemarksWrappedLineCount(data, remarksWrapWidth)
   );
@@ -4828,7 +4829,12 @@ function tripInfoB737ReadAndNormalizeValues(showErrors = true) {
   const spareMlgNoteLines = shouldApplySpareMlgCorrection
     ? [...TRIP_INFO_B737_SPARE_MLG_NOTE_LINES]
     : showSpareMlgLoadedNote
-      ? [...TRIP_INFO_B737_SPARE_MLG_LOADED_NOTE_LINES]
+      ? [
+        ...TRIP_INFO_B737_SPARE_MLG_LOADED_NOTE_LINES,
+        ...(Number.isFinite(dowKg)
+          ? [`DOW ${tripInfoFormatKgIntegerValue(dowKg)} + ${TRIP_INFO_B737_SPARE_MLG_LOADED_KG} = ${tripInfoFormatKgValue(dowKg + TRIP_INFO_B737_SPARE_MLG_LOADED_KG)}`]
+          : []),
+      ]
       : [];
 
   return {
