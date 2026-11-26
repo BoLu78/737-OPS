@@ -1,8 +1,11 @@
+// Keep APP_VERSION identical in app.js, index.html (meta app-version) and
+// manifest.json "version": if any differs, install validation fails and
+// devices silently stay on the previous release.
 const APP_VERSION = "4.9";
 const PWA_ID = "/737-OPS/";
 const CACHE_PREFIX = "737-ops-v";
 // Bump this for every worker or shell change made without an APP_VERSION change.
-const CACHE_REVISION = "r4";
+const CACHE_REVISION = "r5";
 const CACHE_NAME = `${CACHE_PREFIX}${APP_VERSION}-${CACHE_REVISION}`;
 const STAGING_CACHE_NAME = `${CACHE_NAME}-staging`;
 const RELEASE_MARKER_URL = "./__737_ops_release_ready__";
@@ -583,6 +586,12 @@ self.addEventListener("install", (event) => {
 self.addEventListener("activate", () => {});
 
 self.addEventListener("message", (event) => {
+  if (event.data && event.data.type === "SKIP_WAITING") {
+    // Sent only by the manual "Update App" button.
+    self.skipWaiting();
+    return;
+  }
+
   if (!event.data || event.data.type !== "APP_READY") {
     return;
   }

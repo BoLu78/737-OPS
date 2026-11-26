@@ -1142,6 +1142,123 @@ function initializeApp() {
   showHomeView();
 }
 
+const appUpdateBtn = document.getElementById("appUpdateBtn");
+const appUpdateStatus = document.getElementById("appUpdateStatus");
+
+function setAppUpdateStatus(text) {
+  if (appUpdateStatus) {
+    appUpdateStatus.textContent = text;
+  }
+}
+
+function waitForWorkerInstalled(worker) {
+  return new Promise((resolve) => {
+    if (worker.state === "installed" || worker.state === "activated") {
+      resolve(true);
+      return;
+    }
+
+    const timer = window.setTimeout(() => resolve(false), 60000);
+    worker.addEventListener("statechange", () => {
+      if (worker.state === "installed" || worker.state === "activated") {
+        window.clearTimeout(timer);
+        resolve(true);
+      } else if (worker.state === "redundant") {
+        window.clearTimeout(timer);
+        resolve(false);
+      }
+    });
+  });
+}
+
+async function serverHasNewerVersion() {
+  const response = await fetch(`./manifest.json?check=${Date.now()}`, { cache: "no-store" });
+
+  if (!response.ok) {
+    throw new Error(`Manifest check failed (${response.status}).`);
+  }
+
+  const manifest = await response.json();
+  return manifest.version !== APP_VERSION;
+}
+
+async function forceCleanReinstall() {
+  // Online-only last resort: drop this app's caches and worker, reload from network.
+  const cacheNames = await caches.keys();
+  await Promise.all(
+    cacheNames
+      .filter((name) => name.startsWith("737-ops-"))
+      .map((name) => caches.delete(name))
+  );
+  const registrations = await navigator.serviceWorker.getRegistrations();
+  await Promise.all(registrations.map((registration) => registration.unregister()));
+  window.location.reload();
+}
+
+async function handleAppUpdateClick() {
+  if (!("serviceWorker" in navigator)) {
+    setAppUpdateStatus("Updates not supported here.");
+    return;
+  }
+
+  if (!navigator.onLine) {
+    setAppUpdateStatus("Offline: connect to update.");
+    return;
+  }
+
+  appUpdateBtn.disabled = true;
+  setAppUpdateStatus("Checking...");
+
+  try {
+    const isNewer = await serverHasNewerVersion();
+    const registration = await navigator.serviceWorker.getRegistration("./");
+
+    if (!registration) {
+      await forceCleanReinstall();
+      return;
+    }
+
+    await registration.update();
+    let worker = registration.waiting || registration.installing;
+
+    if (!worker && !isNewer) {
+      setAppUpdateStatus(`Up to date (v${APP_VERSION}).`);
+      appUpdateBtn.disabled = false;
+      return;
+    }
+
+    if (worker) {
+      setAppUpdateStatus("Downloading update...");
+      const installed = await waitForWorkerInstalled(worker);
+      worker = registration.waiting;
+
+      if (installed && worker) {
+        setAppUpdateStatus("Installing...");
+        navigator.serviceWorker.addEventListener(
+          "controllerchange",
+          () => window.location.reload(),
+          { once: true }
+        );
+        worker.postMessage({ type: "SKIP_WAITING" });
+        window.setTimeout(() => window.location.reload(), 4000);
+        return;
+      }
+    }
+
+    // Server has a newer version but the worker could not install it: clean reinstall.
+    setAppUpdateStatus("Reinstalling...");
+    await forceCleanReinstall();
+  } catch (error) {
+    console.warn("Manual app update failed:", error);
+    setAppUpdateStatus("Update failed. Try again online.");
+    appUpdateBtn.disabled = false;
+  }
+}
+
+if (appUpdateBtn) {
+  appUpdateBtn.addEventListener("click", handleAppUpdateClick);
+}
+
 function scheduleServiceWorkerRegistration() {
   if (!("serviceWorker" in navigator)) {
     return;

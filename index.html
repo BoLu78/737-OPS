@@ -694,6 +694,25 @@
         opacity: 0.92;
       }
 
+      .home-update-row {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        margin-top: 10px;
+        flex-wrap: wrap;
+      }
+
+      .home-update-button {
+        min-height: 36px;
+        padding: 6px 14px;
+        font-size: 0.8rem;
+      }
+
+      .home-update-status {
+        color: var(--muted);
+        font-size: 0.78rem;
+      }
+
       .menu-button {
         position: relative;
         overflow: hidden;
@@ -1401,6 +1420,10 @@
           <span class="eyebrow">OFFLINE B737 OPS TOOL</span>
           <h1>737 OPS</h1>
           <p class="subtitle">Select a B737 module to continue.</p>
+          <div class="home-update-row">
+            <button class="button home-update-button" type="button" id="appUpdateBtn">Update App</button>
+            <span class="home-update-status" id="appUpdateStatus" role="status" aria-live="polite"></span>
+          </div>
         </header>
 
         <section class="home-menu" aria-label="Module menu">
