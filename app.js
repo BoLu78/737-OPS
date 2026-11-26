@@ -1,5 +1,5 @@
 // Increment sequentially for every functional release.
-const APP_VERSION = "4.8";
+const APP_VERSION = "4.9";
 const LBS_TO_KG = 0.45359237;
 const US_GALLON_TO_LITERS = 3.785411784;
 const INVALID_ALERT_MESSAGE = "Complete valid fuel data before final comparison.";
@@ -535,6 +535,12 @@ const TRIP_INFO_B737_REMARKS_PRESETS = [];
 const TRIP_INFO_B737_SPARE_MLG_NOTE_LINES = [
   "NO SPARE WHEEL CORR.",
 ];
+// NAC 036-25 Rev 01: on I-NEOU / I-NEOZ the spare main wheel is extra load in hold 2,
+// not part of DOW/DOI. Spare MLG checked -> remark only; unchecked -> nothing.
+const TRIP_INFO_B737_SPARE_MLG_LOADED_NOTE_LINES = [
+  "SPARE WHEELS LOADED, 150KG, HOLD 2",
+];
+const TRIP_INFO_B737_SPARE_MLG_AIRCRAFT = ["I-NEOU", "I-NEOZ"];
 const TRIP_INFO_B737_SPARE_MLG_CORRECTION = {
   dowKg: -150,
   doiValue: 0.8,
@@ -4662,7 +4668,13 @@ function tripInfoB737ReadAndNormalizeValues(showErrors = true) {
     TRIP_INFO_B737_PANTRY_CODES
   );
   const includeSpareMlg = tripInfoNormalizeBooleanValue(rawValues.includeSpareMlg, true);
-  const shouldApplySpareMlgCorrection = !includeSpareMlg;
+  // I-NEOU / I-NEOZ (NAC 036-25): spare wheel is not in DOW/DOI, so never correct them.
+  const isSpareMlgAircraft = TRIP_INFO_B737_SPARE_MLG_AIRCRAFT.includes(
+    tripInfoGetB737AircraftData(aircraftId, rawValues.aircraftRegistration).registration
+  ) || TRIP_INFO_B737_SPARE_MLG_AIRCRAFT.includes(
+    tripInfoNormalizeText(rawValues.aircraftRegistration)
+  );
+  const shouldApplySpareMlgCorrection = !includeSpareMlg && !isSpareMlgAircraft;
   const activeCorrection = shouldApplySpareMlgCorrection
     ? TRIP_INFO_B737_SPARE_MLG_CORRECTION
     : null;
@@ -4811,6 +4823,13 @@ function tripInfoB737ReadAndNormalizeValues(showErrors = true) {
   const spareMlgDowCorrectedDisplay = tripInfoFormatKgValue(correctedDowKg);
   const spareMlgDoiOriginalDisplay = tripInfoFormatDoiValue(doiValue);
   const spareMlgDoiCorrectedDisplay = tripInfoFormatDoiValue(correctedDoiValue);
+  const showSpareMlgLoadedNote = includeSpareMlg && isSpareMlgAircraft;
+  const showSpareMlgNote = shouldApplySpareMlgCorrection || showSpareMlgLoadedNote;
+  const spareMlgNoteLines = shouldApplySpareMlgCorrection
+    ? [...TRIP_INFO_B737_SPARE_MLG_NOTE_LINES]
+    : showSpareMlgLoadedNote
+      ? [...TRIP_INFO_B737_SPARE_MLG_LOADED_NOTE_LINES]
+      : [];
 
   return {
     flightNumber,
@@ -4832,10 +4851,9 @@ function tripInfoB737ReadAndNormalizeValues(showErrors = true) {
     includeFak: false,
     showFakNote: false,
     includeSpareMlg,
-    showSpareMlgNote: shouldApplySpareMlgCorrection,
-    spareMlgNoteLines: shouldApplySpareMlgCorrection
-      ? [...TRIP_INFO_B737_SPARE_MLG_NOTE_LINES]
-      : [],
+    showSpareMlgNote,
+    showSpareMlgLoadedNote,
+    spareMlgNoteLines,
     flightType,
     flightTypeNote: tripInfoBuildFlightTypeNoteText(flightType),
     showFlightTypeNote: tripInfoBuildFlightTypeNoteText(flightType) !== "",
@@ -4853,7 +4871,7 @@ function tripInfoB737ReadAndNormalizeValues(showErrors = true) {
     remarksPresetLines,
     remarksFreeTextLines,
     showRemarksContent:
-      shouldApplySpareMlgCorrection
+      showSpareMlgNote
       || remarksPresetLines.length > 0
       || remarksFreeTextLines.length > 0,
     aircraftId: selectedAircraft.aircraftId,
