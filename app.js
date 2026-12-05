@@ -1,5 +1,5 @@
 // Increment sequentially for every functional release.
-const APP_VERSION = "4.9";
+const APP_VERSION = "4.10";
 const LBS_TO_KG = 0.45359237;
 const US_GALLON_TO_LITERS = 3.785411784;
 const INVALID_ALERT_MESSAGE = "Complete valid fuel data before final comparison.";
@@ -139,6 +139,14 @@ const BRAKE_AIRCRAFT_CONFIG = {
     sourceTable: "737-800WSFP1/CFM56-7B26 — Category N Carbon Brakes",
   },
   "EI-HIM": {
+    aircraftGroup: "NG",
+    aircraftModel: "B737-800 NG",
+    engineModel: "737-800WSFP1/CFM56-7B26",
+    brakeType: "CARBON",
+    coolingTableKey: "NG_CARBON",
+    sourceTable: "737-800WSFP1/CFM56-7B26 — Category N Carbon Brakes",
+  },
+  "EI-JIN": {
     aircraftGroup: "NG",
     aircraftModel: "B737-800 NG",
     engineModel: "737-800WSFP1/CFM56-7B26",
@@ -581,6 +589,16 @@ const TRIP_INFO_B737_AIRCRAFT_FLEET = [
     groupLabel: "NG",
     aircraftId: "EI-HIM",
     registration: "EI-HIM",
+    family: "NG",
+    variantLabel: "B737-800 NG",
+    MZFW: "61688",
+    MTOW: "79015",
+    MLD: "66360",
+  },
+  {
+    groupLabel: "NG",
+    aircraftId: "EI-JIN",
+    registration: "EI-JIN",
     family: "NG",
     variantLabel: "B737-800 NG",
     MZFW: "61688",
