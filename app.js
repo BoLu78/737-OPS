@@ -1,5 +1,5 @@
 // Increment sequentially for every functional release.
-const APP_VERSION = "4.10";
+const APP_VERSION = "4.11";
 const LBS_TO_KG = 0.45359237;
 const US_GALLON_TO_LITERS = 3.785411784;
 const INVALID_ALERT_MESSAGE = "Complete valid fuel data before final comparison.";
@@ -536,8 +536,35 @@ const TRIP_INFO_B737_PANTRY_OPTIONS = [
   { value: "C", label: "Group C" },
   { value: "D", label: "Group D" },
 ];
-const TRIP_INFO_B737_PANTRY_CODES = TRIP_INFO_B737_PANTRY_OPTIONS
+// EI-JIN — DOW/DOI table (Form ne028D, dated 14/12/2026, effective 16/12/26).
+// Values include both spare wheels (MLG + NOSE) in the FWD cargo, which is the standard.
+// Key: pantry -> "pilots+cabin" -> [DOW kg, DOI].
+const TRIP_INFO_B737_DOW_TABLES = {
+  "EI-JIN": {
+    Z: { "2+0": [41809, "44.65"], "3+0": [41894, "43.17"], "2+4": [42109, "44.52"], "3+4": [42194, "43.04"], "2+5": [42184, "45.50"], "3+5": [42269, "44.01"], "2+6": [42259, "46.47"] },
+    SH2: { "2+0": [42170, "46.2"], "3+0": [42255, "44.7"], "2+4": [42470, "46.0"], "3+4": [42555, "44.6"], "2+5": [42545, "47.0"], "3+5": [42630, "45.5"], "2+6": [42620, "48.0"] },
+    SH4: { "2+0": [42351, "46.4"], "3+0": [42436, "44.9"], "2+4": [42651, "46.2"], "3+4": [42736, "44.8"], "2+5": [42726, "47.2"], "3+5": [42811, "45.7"], "2+6": [42801, "48.2"] },
+    MH: { "2+0": [42678, "47.4"], "3+0": [42763, "45.9"], "2+4": [42978, "47.3"], "3+4": [43063, "45.8"], "2+5": [43053, "48.3"], "3+5": [43138, "46.8"], "2+6": [43128, "49.2"] },
+  },
+};
+// Pantry codes used by the EI-JIN table (other aircraft keep the standard list).
+const TRIP_INFO_B737_TABLE_PANTRY_OPTIONS = [
+  { value: "Z", label: "Z - No Catering" },
+  { value: "SH2", label: "SH2" },
+  { value: "SH4", label: "SH4" },
+  { value: "MH", label: "MH" },
+];
+// EI-JIN carries a spare MLG wheel AND a spare NOSE wheel (both standard).
+// Same Form ne028D notes: corrections when one or both are removed from the FWD cargo.
+const TRIP_INFO_B737_SPARE_NOSE_AIRCRAFT = ["EI-JIN"];
+const TRIP_INFO_B737_SPARE_WHEEL_CORRECTIONS = {
+  mlg: { dowKg: -150, doiValue: 0.8, note: "NO SPARE MLG CORR." },
+  nose: { dowKg: -35, doiValue: 0.2, note: "NO SPARE NOSE CORR." },
+  both: { dowKg: -185, doiValue: 1, note: "NO SPARE MLG+NOSE CORR." },
+};
+const TRIP_INFO_B737_PANTRY_CODES = [...TRIP_INFO_B737_PANTRY_OPTIONS, ...TRIP_INFO_B737_TABLE_PANTRY_OPTIONS]
   .map((option) => option.value)
+  .filter((value, index, list) => list.indexOf(value) === index)
   .filter(Boolean);
 const TRIP_INFO_B737_REMARKS_PRESETS = [];
 const TRIP_INFO_B737_SPARE_MLG_NOTE_LINES = [
@@ -709,6 +736,7 @@ const TRIP_INFO_B737_DEFAULTS = {
   crewBagWeight: "",
   pantry: "Z",
   includeSpareMlg: true,
+  includeSpareNose: true,
   flightType: "",
   remarksFreeText: "",
   remarksPresetSelections: [],
@@ -4348,7 +4376,112 @@ function tripInfoB737ApplyAircraftSelection(aircraftId, syncWeights) {
     tripInfoB737Form.elements.maxLdw.value = aircraft.MLD;
   }
 
+  tripInfoB737SyncPantryOptions(aircraft.registration);
+  tripInfoB737SyncSpareNoseField(aircraft.registration);
+  tripInfoB737UpdateDowTableHint();
   return aircraft;
+}
+
+// Pantry list: EI-JIN uses the codes of its DOW/DOI table (Z, SH2, SH4, MH), the others the standard list.
+function tripInfoB737SyncPantryOptions(registration) {
+  const pantryField = tripInfoB737Form.elements.pantry;
+
+  if (!(pantryField instanceof HTMLSelectElement)) {
+    return;
+  }
+
+  const options = TRIP_INFO_B737_DOW_TABLES[registration]
+    ? TRIP_INFO_B737_TABLE_PANTRY_OPTIONS
+    : TRIP_INFO_B737_PANTRY_OPTIONS;
+  const currentValues = [...pantryField.options].map((option) => option.value).join(",");
+
+  if (currentValues === options.map((option) => option.value).join(",")) {
+    return;
+  }
+
+  const previousValue = pantryField.value;
+  pantryField.textContent = "";
+  options.forEach((entry) => {
+    const option = document.createElement("option");
+    option.value = entry.value;
+    option.textContent = entry.label;
+    pantryField.append(option);
+  });
+  pantryField.value = options.some((entry) => entry.value === previousValue) ? previousValue : "Z";
+}
+
+// Spare NOSE checkbox: only on aircraft that carry a spare nose wheel (EI-JIN).
+function tripInfoB737SyncSpareNoseField(registration) {
+  const noseRow = document.getElementById("tripInfoB737-spare-nose-row");
+
+  if (noseRow) {
+    noseRow.hidden = !TRIP_INFO_B737_SPARE_NOSE_AIRCRAFT.includes(registration);
+  }
+}
+
+// DOW/DOI from the aircraft table for the selected pantry and crew (null if not in the table).
+function tripInfoB737GetDowTableEntry() {
+  const registration = tripInfoNormalizeText(tripInfoB737Form.elements.aircraftRegistration.value);
+  const table = TRIP_INFO_B737_DOW_TABLES[registration];
+
+  if (!table) {
+    return null;
+  }
+
+  const crew = tripInfoB737GetCrewValueFromForm();
+  const crewKey = crew ? `${crew.pilots}+${crew.cabin}` : "";
+  const pantry = tripInfoB737Form.elements.pantry.value;
+  const entry = table[pantry]?.[crewKey];
+
+  return { registration, pantry, crewKey, entry: entry || null };
+}
+
+function tripInfoB737UpdateDowTableHint() {
+  const hint = document.getElementById("tripInfoB737-dow-hint");
+
+  if (!hint) {
+    return;
+  }
+
+  const lookup = tripInfoB737GetDowTableEntry();
+
+  if (!lookup) {
+    hint.hidden = true;
+    hint.textContent = "";
+    return;
+  }
+
+  hint.hidden = false;
+  hint.textContent = lookup.entry
+    ? `From ${lookup.registration} table: pantry ${lookup.pantry}, crew ${lookup.crewKey} (spare MLG + NOSE on board).`
+    : `Crew ${lookup.crewKey || "?"} is not in the ${lookup.registration} table: enter DOW and DOI manually.`;
+}
+
+// Fill DOW and DOI from the table (EI-JIN) when aircraft, pantry or crew change.
+// Values filled automatically: cleared again if the new choice is not in a table,
+// so a stale EI-JIN value is never printed for another aircraft or crew.
+let tripInfoB737LastTableDow = null;
+
+function tripInfoB737FillDowFromTable() {
+  const lookup = tripInfoB737GetDowTableEntry();
+  const dowField = tripInfoB737Form.elements.dow;
+  const doiField = tripInfoB737Form.elements.doi;
+
+  if (lookup?.entry) {
+    dowField.value = String(lookup.entry[0]);
+    doiField.value = lookup.entry[1];
+    tripInfoB737LastTableDow = { dow: dowField.value, doi: doiField.value };
+  } else if (
+    tripInfoB737LastTableDow
+    && dowField.value === tripInfoB737LastTableDow.dow
+    && doiField.value === tripInfoB737LastTableDow.doi
+  ) {
+    dowField.value = "";
+    doiField.value = "";
+    tripInfoB737LastTableDow = null;
+  }
+
+  tripInfoB737UpdateDowTableHint();
 }
 
 function tripInfoB737GetExpectedAircraftTypeValue(rawValues = {}) {
@@ -4526,6 +4659,7 @@ function tripInfoB737GetFormValues() {
     crewBagWeight: tripInfoB737Form.elements.crewBagWeight.value,
     pantry: tripInfoB737Form.elements.pantry.value,
     includeSpareMlg: tripInfoB737Form.elements.includeSpareMlg.checked,
+    includeSpareNose: tripInfoB737Form.elements.includeSpareNose.checked,
     flightType: tripInfoB737Form.elements.flightType.value,
     remarksFreeText: tripInfoB737Form.elements.remarksFreeText.value,
     remarksPresetSelections: tripInfoGetSelectedRemarksPresetSelectionsFromForm(
@@ -4589,6 +4723,8 @@ function tripInfoB737ApplyFormValues(values = tripInfoB737GetDefaultFormValues()
     tripInfoB737Form.elements.to.value
   );
   tripInfoB737ApplyCrewValue(mergedValues.crew);
+  // the pantry list depends on the aircraft (EI-JIN has its own table codes)
+  tripInfoB737SyncPantryOptions(mergedValues.aircraftRegistration);
   tripInfoB737Form.elements.pantry.value = mergedValues.pantry;
   tripInfoB737Form.elements.flightType.value = mergedValues.flightType;
   tripInfoApplyRemarksPresetSelectionsToForm(
@@ -4706,6 +4842,16 @@ function handleTripInfoB737FormInput(event) {
     tripInfoB737State.crewBagWeightManualOverride = true;
   }
 
+  if (
+    target.name === "aircraftId"
+    || target.name === "aircraftRegistration"
+    || target.name === "pantry"
+    || target.name === "crewPilots"
+    || target.name === "crewCabin"
+  ) {
+    tripInfoB737FillDowFromTable();
+  }
+
   if (target.name === "remarksFreeText") {
     const sanitizedValue = tripInfoSanitizeRemarksTextareaValue(target.value);
     if (sanitizedValue !== target.value) {
@@ -4761,6 +4907,16 @@ function handleTripInfoB737FormChange(event) {
     tripInfoB737State.crewBagWeightManualOverride = true;
   }
 
+  if (
+    target.name === "aircraftId"
+    || target.name === "aircraftRegistration"
+    || target.name === "pantry"
+    || target.name === "crewPilots"
+    || target.name === "crewCabin"
+  ) {
+    tripInfoB737FillDowFromTable();
+  }
+
   if (target.name === "remarksFreeText") {
     const sanitizedValue = tripInfoSanitizeRemarksTextareaValue(target.value);
     if (sanitizedValue !== target.value) {
@@ -4810,9 +4966,27 @@ function tripInfoB737ReadAndNormalizeValues(showErrors = true) {
   ) || TRIP_INFO_B737_SPARE_MLG_AIRCRAFT.includes(
     tripInfoNormalizeText(rawValues.aircraftRegistration)
   );
-  const shouldApplySpareMlgCorrection = !includeSpareMlg && !isSpareMlgAircraft;
+  // EI-JIN: spare MLG and spare NOSE wheel are both standard; correct for the one(s) removed.
+  const hasSpareNose = TRIP_INFO_B737_SPARE_NOSE_AIRCRAFT.includes(
+    tripInfoGetB737AircraftData(aircraftId, rawValues.aircraftRegistration).registration
+  );
+  const includeSpareNose = hasSpareNose
+    ? tripInfoNormalizeBooleanValue(rawValues.includeSpareNose, true)
+    : true;
+  const spareWheelCorrection = !hasSpareNose
+    ? null
+    : !includeSpareMlg && !includeSpareNose
+      ? TRIP_INFO_B737_SPARE_WHEEL_CORRECTIONS.both
+      : !includeSpareMlg
+        ? TRIP_INFO_B737_SPARE_WHEEL_CORRECTIONS.mlg
+        : !includeSpareNose
+          ? TRIP_INFO_B737_SPARE_WHEEL_CORRECTIONS.nose
+          : null;
+  const shouldApplySpareMlgCorrection = hasSpareNose
+    ? spareWheelCorrection !== null
+    : !includeSpareMlg && !isSpareMlgAircraft;
   const activeCorrection = shouldApplySpareMlgCorrection
-    ? TRIP_INFO_B737_SPARE_MLG_CORRECTION
+    ? (spareWheelCorrection || TRIP_INFO_B737_SPARE_MLG_CORRECTION)
     : null;
   const flightType = tripInfoNormalizeFlightTypeValue(rawValues.flightType);
   const remarksFreeText = tripInfoNormalizeRemarksFreeText(rawValues.remarksFreeText);
@@ -4962,7 +5136,7 @@ function tripInfoB737ReadAndNormalizeValues(showErrors = true) {
   const showSpareMlgLoadedNote = includeSpareMlg && isSpareMlgAircraft;
   const showSpareMlgNote = shouldApplySpareMlgCorrection || showSpareMlgLoadedNote;
   const spareMlgNoteLines = shouldApplySpareMlgCorrection
-    ? [...TRIP_INFO_B737_SPARE_MLG_NOTE_LINES]
+    ? (spareWheelCorrection ? [spareWheelCorrection.note] : [...TRIP_INFO_B737_SPARE_MLG_NOTE_LINES])
     : showSpareMlgLoadedNote
       ? [
         ...TRIP_INFO_B737_SPARE_MLG_LOADED_NOTE_LINES,
@@ -4992,6 +5166,7 @@ function tripInfoB737ReadAndNormalizeValues(showErrors = true) {
     includeFak: false,
     showFakNote: false,
     includeSpareMlg,
+    includeSpareNose,
     showSpareMlgNote,
     showSpareMlgLoadedNote,
     spareMlgNoteLines,
@@ -5090,6 +5265,10 @@ function tripInfoB737SanitizeStoredFormValues(values) {
     mergedValues.includeSpareMlg,
     true
   );
+  const normalizedIncludeSpareNose = tripInfoNormalizeBooleanValue(
+    mergedValues.includeSpareNose,
+    true
+  );
   const normalizedFlightType =
     tripInfoNormalizeFlightTypeValue(String(mergedValues.flightType || ""))
     || (tripInfoNormalizeBooleanValue(mergedValues.scheduleFlight, false)
@@ -5118,6 +5297,7 @@ function tripInfoB737SanitizeStoredFormValues(values) {
     crewBagWeight: normalizedCrewBagWeight,
     pantry: normalizedPantry || defaultValues.pantry,
     includeSpareMlg: normalizedIncludeSpareMlg,
+    includeSpareNose: normalizedIncludeSpareNose,
     flightType: normalizedFlightType,
     remarksFreeText: normalizedRemarksFreeText,
     remarksPresetSelections: normalizedRemarksPresetSelections,
