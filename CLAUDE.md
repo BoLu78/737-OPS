@@ -19,3 +19,8 @@ L'utente è un comandante B737 Neos, non un programmatore: rispondi in italiano,
 - EI-JIN ha pantry proprie (Z, SH2, SH4, MH) e ruota di scorta MLG + NOSE.
 - I-NEOU e I-NEOZ: la ruota di scorta è carico extra in stiva 2 (NAC 036-25), nessuna correzione DOW/DOI.
 - EI-RZA: nessuna scheda per ora (aereo fermo), DOW/DOI a mano.
+- Ogni utente può caricare una scheda PDF sul proprio telefono (Trip Info → "Load DOW/DOI sheet").
+  La legge `dow-sheet.mjs` con pdf.js (`vendor/pdfjs/`), con controllo dei passi equipaggio (+85/+75).
+  Resta solo su quel telefono (localStorage). Si usa la scheda più recente già in vigore alla data del volo;
+  le schede caricate più vecchie di quelle dell'app vengono eliminate da sole.
+  Scelta dell'utente: nessun archivio condiviso, troppo rischioso per i pesi.

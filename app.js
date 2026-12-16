@@ -1,5 +1,5 @@
 // Increment sequentially for every functional release.
-const APP_VERSION = "4.15";
+const APP_VERSION = "4.16";
 const LBS_TO_KG = 0.45359237;
 const US_GALLON_TO_LITERS = 3.785411784;
 const INVALID_ALERT_MESSAGE = "Complete valid fuel data before final comparison.";
@@ -1319,8 +1319,201 @@ function attachVdpEventListeners() {
   });
 }
 
+// ---- Load a DOW/DOI sheet from PDF (read on the phone, kept only on the phone) ----
+let tripInfoB737PendingDowSheet = null;
+
+async function tripInfoB737ReadDowSheetFile(file) {
+  const pdfjs = await import("./vendor/pdfjs/pdf.min.mjs");
+  pdfjs.GlobalWorkerOptions.workerSrc = new URL("./vendor/pdfjs/pdf.worker.min.mjs", document.baseURI).href;
+  const { parseDowSheet } = await import("./dow-sheet.mjs");
+  return parseDowSheet(pdfjs, new Uint8Array(await file.arrayBuffer()));
+}
+
+function tripInfoB737RenderDowReview(content, isError) {
+  const review = document.getElementById("tripInfoB737-dow-review");
+
+  if (!review) {
+    return;
+  }
+
+  review.textContent = "";
+  review.classList.toggle("error", Boolean(isError));
+  review.hidden = !content;
+
+  if (content) {
+    review.append(...content);
+  }
+}
+
+function tripInfoB737DescribeDowSheet(sheet) {
+  const key = `${sheet.registration}${sheet.overwater ? " OW" : ""}`;
+  const appTable = (sheet.overwater ? TRIP_INFO_B737_DOW_TABLES_OVERWATER : TRIP_INFO_B737_DOW_TABLES)[sheet.registration];
+  const appEffectivity = (sheet.overwater
+    ? TRIP_INFO_B737_DOW_TABLE_EFFECTIVITY_OVERWATER
+    : TRIP_INFO_B737_DOW_TABLE_EFFECTIVITY)[sheet.registration] || "";
+  const rows = Object.entries(sheet.table).flatMap(([pantry, crews]) =>
+    Object.entries(crews).map(([crew, value]) => ({ pantry, crew, value }))
+  );
+  const changed = appTable
+    ? rows.filter(({ pantry, crew, value }) => {
+      const old = appTable[pantry]?.[crew];
+      return !old || old[0] !== value[0] || Number(old[1]) !== Number(value[1]);
+    }).length
+    : rows.length;
+  const isNewer = !appTable
+    || tripInfoB737EffectivityNumber(sheet.effectivity) > tripInfoB737EffectivityNumber(appEffectivity);
+
+  return { key, appTable, appEffectivity, rows, changed, isNewer };
+}
+
+async function handleTripInfoB737DowFile(event) {
+  const input = event.target;
+  const file = input.files?.[0];
+  input.value = "";
+
+  if (!file) {
+    return;
+  }
+
+  tripInfoB737PendingDowSheet = null;
+  tripInfoB737RenderDowReview([document.createTextNode("Reading the sheet…")], false);
+
+  let sheet;
+
+  try {
+    sheet = await tripInfoB737ReadDowSheetFile(file);
+  } catch (error) {
+    tripInfoB737RenderDowReview([document.createTextNode(`Sheet not loaded: ${error?.message || error}`)], true);
+    return;
+  }
+
+  const info = tripInfoB737DescribeDowSheet(sheet);
+  const title = document.createElement("b");
+  title.textContent = `${sheet.registration}${sheet.overwater ? " – extended overwater" : ""}, eff. ${sheet.effectivity}`;
+  const lines = [
+    title,
+    document.createElement("br"),
+    document.createTextNode(
+      info.appTable
+        ? `App sheet: eff. ${info.appEffectivity || "?"}. ${info.rows.length} values read, ${info.changed} different.`
+        : `${info.rows.length} values read (the app has no sheet for this aircraft).`
+    ),
+  ];
+
+  if (!info.isNewer) {
+    lines.push(
+      document.createElement("br"),
+      document.createTextNode("This sheet is not newer than the one in the app: nothing to load.")
+    );
+    tripInfoB737RenderDowReview(lines, true);
+    return;
+  }
+
+  lines.push(
+    document.createElement("br"),
+    document.createTextNode("It will be used from its effectivity date, only on this phone.")
+  );
+  const actions = document.createElement("div");
+  actions.className = "tripInfoDowReviewActions";
+  const useButton = document.createElement("button");
+  useButton.type = "button";
+  useButton.className = "button primary";
+  useButton.textContent = "Use this sheet";
+  useButton.addEventListener("click", () => {
+    const sheets = tripInfoB737LoadCustomDowSheets();
+    sheets[info.key] = {
+      registration: sheet.registration,
+      overwater: sheet.overwater,
+      effectivity: sheet.effectivity,
+      table: sheet.table,
+      loadedAt: new Date().toISOString(),
+    };
+    tripInfoB737SaveCustomDowSheets(sheets);
+    tripInfoB737PendingDowSheet = null;
+    tripInfoB737RenderDowReview(null);
+    tripInfoB737AfterDowSheetsChanged();
+  });
+  const cancelButton = document.createElement("button");
+  cancelButton.type = "button";
+  cancelButton.className = "button secondary";
+  cancelButton.textContent = "Cancel";
+  cancelButton.addEventListener("click", () => {
+    tripInfoB737PendingDowSheet = null;
+    tripInfoB737RenderDowReview(null);
+  });
+  actions.append(useButton, cancelButton);
+  lines.push(actions);
+  tripInfoB737PendingDowSheet = sheet;
+  tripInfoB737RenderDowReview(lines, false);
+}
+
+// list of the sheets loaded on this phone (older than the app ones are dropped)
+function tripInfoB737RenderLoadedDowSheets() {
+  const loaded = document.getElementById("tripInfoB737-dow-loaded");
+  const reset = document.getElementById("tripInfoB737-dow-reset");
+  const sheets = tripInfoB737LoadCustomDowSheets();
+  let changed = false;
+
+  Object.entries(sheets).forEach(([key, sheet]) => {
+    const overwater = key.endsWith(" OW");
+    const registration = key.replace(/ OW$/, "");
+    const appEffectivity = (overwater
+      ? TRIP_INFO_B737_DOW_TABLE_EFFECTIVITY_OVERWATER
+      : TRIP_INFO_B737_DOW_TABLE_EFFECTIVITY)[registration];
+
+    if (appEffectivity && tripInfoB737EffectivityNumber(appEffectivity) >= tripInfoB737EffectivityNumber(sheet.effectivity)) {
+      delete sheets[key];
+      changed = true;
+    }
+  });
+
+  if (changed) {
+    tripInfoB737SaveCustomDowSheets(sheets);
+  }
+
+  const keys = Object.keys(sheets).sort();
+
+  if (loaded) {
+    loaded.hidden = keys.length === 0;
+    loaded.textContent = keys.length
+      ? `Sheets loaded on this phone: ${keys.map((key) => `${key.replace(/ OW$/, " overwater")} (eff. ${sheets[key].effectivity})`).join(", ")}.`
+      : "";
+  }
+
+  if (reset) {
+    reset.hidden = keys.length === 0;
+  }
+}
+
+function tripInfoB737AfterDowSheetsChanged() {
+  const registration = tripInfoNormalizeText(tripInfoB737Form.elements.aircraftRegistration.value);
+  tripInfoB737SyncPantryOptions(registration);
+  tripInfoB737SyncSpareNoseField(registration);
+  tripInfoB737FillDowFromTable();
+  tripInfoB737RenderLoadedDowSheets();
+}
+
+function attachTripInfoDowSheetListeners() {
+  const fileInput = document.getElementById("tripInfoB737-dow-file");
+  const loadButton = document.getElementById("tripInfoB737-dow-load");
+  const resetButton = document.getElementById("tripInfoB737-dow-reset");
+
+  loadButton?.addEventListener("click", () => fileInput?.click());
+  fileInput?.addEventListener("change", (event) => {
+    event.stopPropagation();
+    handleTripInfoB737DowFile(event);
+  });
+  resetButton?.addEventListener("click", () => {
+    tripInfoB737SaveCustomDowSheets({});
+    tripInfoB737RenderDowReview(null);
+    tripInfoB737AfterDowSheetsChanged();
+  });
+  tripInfoB737RenderLoadedDowSheets();
+}
+
 function attachTripInfoEventListeners() {
   backFromTripInfoB737Btn.addEventListener("click", showHomeView);
+  attachTripInfoDowSheetListeners();
 
   tripInfoB737Form.addEventListener("submit", (event) => {
     event.preventDefault();
@@ -4564,6 +4757,79 @@ function tripInfoB737ApplyAircraftSelection(aircraftId, syncWeights) {
   return aircraft;
 }
 
+// ---- DOW/DOI sheets loaded by the user on this phone (stay only on this device) ----
+const TRIP_INFO_B737_CUSTOM_DOW_KEY = "737-ops-custom-dow-sheets-v1";
+
+function tripInfoB737LoadCustomDowSheets() {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(TRIP_INFO_B737_CUSTOM_DOW_KEY) || "{}");
+    return parsed && typeof parsed === "object" ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+function tripInfoB737SaveCustomDowSheets(sheets) {
+  try {
+    localStorage.setItem(TRIP_INFO_B737_CUSTOM_DOW_KEY, JSON.stringify(sheets));
+  } catch {
+    // storage full or blocked: the sheet is simply not kept
+  }
+}
+
+// "16/12/26" -> 20261216 (for comparing effectivity dates)
+function tripInfoB737EffectivityNumber(dmy) {
+  const m = /^(\d{2})\/(\d{2})\/(\d{2})$/.exec(dmy || "");
+  return m ? Number(`20${m[3]}${m[2]}${m[1]}`) : 0;
+}
+
+// Flight date of the form as a number (0 if empty)
+function tripInfoB737FlightDateNumber() {
+  const value = tripInfoB737Form?.elements?.date?.value || "";
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  return m ? Number(`${m[1]}${m[2]}${m[3]}`) : 0;
+}
+
+// Sheet to use for an aircraft: the app one or the one loaded on the phone.
+// The most recent sheet already effective on the flight date wins (same date: the app one).
+function tripInfoB737PickDowSheet(registration, overwater) {
+  const builtIn = (overwater ? TRIP_INFO_B737_DOW_TABLES_OVERWATER : TRIP_INFO_B737_DOW_TABLES)[registration];
+  const builtInSheet = builtIn
+    ? {
+      table: builtIn,
+      effectivity: (overwater
+        ? TRIP_INFO_B737_DOW_TABLE_EFFECTIVITY_OVERWATER
+        : TRIP_INFO_B737_DOW_TABLE_EFFECTIVITY)[registration] || "",
+      source: "app",
+    }
+    : null;
+  const stored = tripInfoB737LoadCustomDowSheets()[`${registration}${overwater ? " OW" : ""}`];
+  const customSheet = stored?.table ? { table: stored.table, effectivity: stored.effectivity || "", source: "phone" } : null;
+  const candidates = [builtInSheet, customSheet].filter(Boolean);
+
+  if (candidates.length <= 1) {
+    return candidates[0] || null;
+  }
+
+  const flightDate = tripInfoB737FlightDateNumber();
+  const effective = candidates.filter((sheet) => !flightDate || tripInfoB737EffectivityNumber(sheet.effectivity) <= flightDate);
+
+  if (effective.length === 0) {
+    return builtInSheet;
+  }
+
+  return effective.reduce((best, sheet) =>
+    tripInfoB737EffectivityNumber(sheet.effectivity) > tripInfoB737EffectivityNumber(best.effectivity) ? sheet : best
+  );
+}
+
+function tripInfoB737HasOverwaterSheet(registration) {
+  return Boolean(
+    TRIP_INFO_B737_DOW_TABLES_OVERWATER[registration]
+    || tripInfoB737LoadCustomDowSheets()[`${registration} OW`]
+  );
+}
+
 // Pantry list: EI-JIN uses the codes of its DOW/DOI table (Z, SH2, SH4, MH), the others the standard list.
 function tripInfoB737SyncPantryOptions(registration) {
   const pantryField = tripInfoB737Form.elements.pantry;
@@ -4572,7 +4838,8 @@ function tripInfoB737SyncPantryOptions(registration) {
     return;
   }
 
-  const options = TRIP_INFO_B737_TABLE_PANTRY_AIRCRAFT.includes(registration)
+  const sheet = tripInfoB737PickDowSheet(registration, false);
+  const options = TRIP_INFO_B737_TABLE_PANTRY_AIRCRAFT.includes(registration) || sheet?.table?.SH2
     ? TRIP_INFO_B737_TABLE_PANTRY_OPTIONS
     : TRIP_INFO_B737_PANTRY_OPTIONS;
   const currentValues = [...pantryField.options].map((option) => option.value).join(",");
@@ -4603,7 +4870,7 @@ function tripInfoB737SyncSpareNoseField(registration) {
   }
 
   if (overwaterRow) {
-    overwaterRow.hidden = !TRIP_INFO_B737_DOW_TABLES_OVERWATER[registration];
+    overwaterRow.hidden = !tripInfoB737HasOverwaterSheet(registration);
   }
 }
 
@@ -4611,12 +4878,11 @@ function tripInfoB737SyncSpareNoseField(registration) {
 function tripInfoB737GetDowTableEntry() {
   const registration = tripInfoNormalizeText(tripInfoB737Form.elements.aircraftRegistration.value);
   const overwater = Boolean(
-    TRIP_INFO_B737_DOW_TABLES_OVERWATER[registration]
+    tripInfoB737HasOverwaterSheet(registration)
     && tripInfoB737Form.elements.extendedOverwater?.checked
   );
-  const table = overwater
-    ? TRIP_INFO_B737_DOW_TABLES_OVERWATER[registration]
-    : TRIP_INFO_B737_DOW_TABLES[registration];
+  const sheet = tripInfoB737PickDowSheet(registration, overwater);
+  const table = sheet?.table;
 
   if (!table) {
     return null;
@@ -4627,7 +4893,7 @@ function tripInfoB737GetDowTableEntry() {
   const pantry = tripInfoB737Form.elements.pantry.value;
   const entry = table[pantry]?.[crewKey];
 
-  return { registration, pantry, crewKey, overwater, entry: entry || null };
+  return { registration, pantry, crewKey, overwater, effectivity: sheet.effectivity, source: sheet.source, entry: entry || null };
 }
 
 function tripInfoB737UpdateDowTableHint() {
@@ -4646,10 +4912,9 @@ function tripInfoB737UpdateDowTableHint() {
   }
 
   hint.hidden = false;
-  const effectivity = (lookup.overwater
-    ? TRIP_INFO_B737_DOW_TABLE_EFFECTIVITY_OVERWATER
-    : TRIP_INFO_B737_DOW_TABLE_EFFECTIVITY)[lookup.registration];
-  const sheet = `${lookup.registration}${lookup.overwater ? " overwater" : ""} table${effectivity ? ` (eff. ${effectivity})` : ""}`;
+  const effectivity = lookup.effectivity;
+  const fromPhone = lookup.source === "phone" ? ", loaded on this phone" : "";
+  const sheet = `${lookup.registration}${lookup.overwater ? " overwater" : ""} table${effectivity ? ` (eff. ${effectivity}${fromPhone})` : ""}`;
   const spare = TRIP_INFO_B737_SPARE_NOSE_AIRCRAFT.includes(lookup.registration)
     ? " (spare MLG + NOSE on board)"
     : TRIP_INFO_B737_SPARE_MLG_AIRCRAFT.includes(lookup.registration)
@@ -5053,6 +5318,7 @@ function handleTripInfoB737FormInput(event) {
     || target.name === "crewPilots"
     || target.name === "crewCabin"
     || target.name === "extendedOverwater"
+    || target.name === "date"
   ) {
     tripInfoB737FillDowFromTable();
   }
@@ -5119,6 +5385,7 @@ function handleTripInfoB737FormChange(event) {
     || target.name === "crewPilots"
     || target.name === "crewCabin"
     || target.name === "extendedOverwater"
+    || target.name === "date"
   ) {
     tripInfoB737FillDowFromTable();
   }
@@ -5348,7 +5615,7 @@ function tripInfoB737ReadAndNormalizeValues(showErrors = true) {
   // Extended overwater sheet in use (only aircraft that have one)
   const overwaterRegistration = tripInfoGetB737AircraftData(aircraftId, rawValues.aircraftRegistration).registration;
   const showOverwaterNote = Boolean(
-    TRIP_INFO_B737_DOW_TABLES_OVERWATER[overwaterRegistration]
+    tripInfoB737HasOverwaterSheet(overwaterRegistration)
     && tripInfoNormalizeBooleanValue(rawValues.extendedOverwater, false)
   );
   const showSpareMlgLoadedNote = includeSpareMlg && isSpareMlgAircraft;
