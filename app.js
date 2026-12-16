@@ -1,5 +1,5 @@
 // Increment sequentially for every functional release.
-const APP_VERSION = "4.12";
+const APP_VERSION = "4.13";
 const LBS_TO_KG = 0.45359237;
 const US_GALLON_TO_LITERS = 3.785411784;
 const INVALID_ALERT_MESSAGE = "Complete valid fuel data before final comparison.";
@@ -710,6 +710,9 @@ const TRIP_INFO_B737_DOW_TABLES_OVERWATER = {
     D: { "2+0": [43460, "40.7"], "3+0": [43545, "39.2"], "4+0": [43630, "37.7"], "2+4": [43760, "40.5"], "3+4": [43845, "39.0"], "4+4": [43930, "37.6"], "2+5": [43835, "41.5"], "3+5": [43920, "40.0"], "2+6": [43910, "42.5"] },
   },
 };
+// Effectivity date of each sheet (shown under DOW/DOI).
+const TRIP_INFO_B737_DOW_TABLE_EFFECTIVITY = {"EI-HIL": "02/11/26", "EI-HIM": "30/05/26", "I-NEOU": "04/05/26", "I-NEOZ": "28/04/26", "EI-RZB": "13/03/26", "EI-RZC": "16/12/25", "EI-JIN": "16/12/26", "EI-RZD": "16/12/25", "EI-RZE": "05/12/26", "EI-RZF": "16/12/25", "EI-RZG": "16/12/25", "EI-RZH": "16/12/25"};
+const TRIP_INFO_B737_DOW_TABLE_EFFECTIVITY_OVERWATER = {"I-NEOU": "04/05/26", "I-NEOZ": "28/04/26", "EI-RZB": "13/03/26", "EI-RZC": "16/12/25", "EI-RZD": "16/12/25", "EI-RZE": "05/12/26", "EI-RZF": "16/12/25", "EI-RZG": "16/12/25", "EI-RZH": "16/12/25"};
 // Pantry codes of the EI-JIN sheet (all other aircraft use the standard Z/A/B/C/D).
 const TRIP_INFO_B737_TABLE_PANTRY_OPTIONS = [
   { value: "Z", label: "Z - No Catering" },
@@ -4629,7 +4632,10 @@ function tripInfoB737UpdateDowTableHint() {
   }
 
   hint.hidden = false;
-  const sheet = `${lookup.registration}${lookup.overwater ? " overwater" : ""} table`;
+  const effectivity = (lookup.overwater
+    ? TRIP_INFO_B737_DOW_TABLE_EFFECTIVITY_OVERWATER
+    : TRIP_INFO_B737_DOW_TABLE_EFFECTIVITY)[lookup.registration];
+  const sheet = `${lookup.registration}${lookup.overwater ? " overwater" : ""} table${effectivity ? ` (eff. ${effectivity})` : ""}`;
   const spare = TRIP_INFO_B737_SPARE_NOSE_AIRCRAFT.includes(lookup.registration)
     ? " (spare MLG + NOSE on board)"
     : TRIP_INFO_B737_SPARE_MLG_AIRCRAFT.includes(lookup.registration)
