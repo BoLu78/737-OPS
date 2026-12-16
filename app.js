@@ -1,5 +1,5 @@
 // Increment sequentially for every functional release.
-const APP_VERSION = "4.13";
+const APP_VERSION = "4.14";
 const LBS_TO_KG = 0.45359237;
 const US_GALLON_TO_LITERS = 3.785411784;
 const INVALID_ALERT_MESSAGE = "Complete valid fuel data before final comparison.";
@@ -724,6 +724,7 @@ const TRIP_INFO_B737_TABLE_PANTRY_OPTIONS = [
 // Same Form ne028D notes: corrections when one or both are removed from the FWD cargo.
 const TRIP_INFO_B737_SPARE_NOSE_AIRCRAFT = ["EI-JIN"];
 const TRIP_INFO_B737_TABLE_PANTRY_AIRCRAFT = ["EI-JIN"];
+const TRIP_INFO_B737_OVERWATER_NOTE = "EXTENDED OVERWATER";
 const TRIP_INFO_B737_SPARE_WHEEL_CORRECTIONS = {
   mlg: { dowKg: -150, doiValue: 0.8, note: "NO SPARE MLG CORR." },
   nose: { dowKg: -35, doiValue: 0.2, note: "NO SPARE NOSE CORR." },
@@ -4054,6 +4055,10 @@ function tripInfoBuildRemarksBoxContentMarkup(remarksBox, data, bodyFontSize) {
     });
   }
 
+  if (data.showOverwaterNote) {
+    reservedRemarkLineKeys.add(tripInfoGetRemarkLineKey(TRIP_INFO_B737_OVERWATER_NOTE));
+  }
+
   const remarksPresetLines = tripInfoGetUniqueRemarkLines(
     data.remarksPresetLines,
     reservedRemarkLineKeys
@@ -4084,6 +4089,11 @@ function tripInfoBuildRemarksBoxContentMarkup(remarksBox, data, bodyFontSize) {
     ], waterDetailFontSize);
   }
 
+  if (data.showOverwaterNote) {
+    addGroupGap();
+    pushPlainTextLine(TRIP_INFO_B737_OVERWATER_NOTE, waterHeadlineFontSize, 700);
+  }
+
   if (data.showSpareMlgNote) {
     addGroupGap();
 
@@ -4095,10 +4105,10 @@ function tripInfoBuildRemarksBoxContentMarkup(remarksBox, data, bodyFontSize) {
       pushSegmentedTextLine([
         { text: "DOW: " },
         {
-          text: data.spareMlgDowOriginalDisplay,
+          text: data.spareMlgDowOriginalDisplay.replace(/ KG$/, ""),
           textDecoration: "underline",
         },
-        { text: " \u2192 " },
+        { text: ` ${data.spareMlgDowCorrectionDisplay} = ` },
         {
           text: data.spareMlgDowCorrectedDisplay,
           fontWeight: 700,
@@ -4110,7 +4120,7 @@ function tripInfoBuildRemarksBoxContentMarkup(remarksBox, data, bodyFontSize) {
           text: data.spareMlgDoiOriginalDisplay,
           textDecoration: "underline",
         },
-        { text: " \u2192 " },
+        { text: ` ${data.spareMlgDoiCorrectionDisplay} = ` },
         {
           text: data.spareMlgDoiCorrectedDisplay,
           fontWeight: 700,
@@ -5325,6 +5335,19 @@ function tripInfoB737ReadAndNormalizeValues(showErrors = true) {
   const spareMlgDowCorrectedDisplay = tripInfoFormatKgValue(correctedDowKg);
   const spareMlgDoiOriginalDisplay = tripInfoFormatDoiValue(doiValue);
   const spareMlgDoiCorrectedDisplay = tripInfoFormatDoiValue(correctedDoiValue);
+  // correction amounts shown in the remarks, e.g. "DOW: 42,978 − 185 KG = 42,793 KG"
+  const spareMlgDowCorrectionDisplay = hasActiveCorrection
+    ? `${activeCorrection.dowKg < 0 ? "\u2212" : "+"} ${tripInfoFormatKgValue(Math.abs(activeCorrection.dowKg))}`
+    : "";
+  const spareMlgDoiCorrectionDisplay = hasActiveCorrection
+    ? `${activeCorrection.doiValue < 0 ? "\u2212" : "+"} ${tripInfoFormatDoiValue(Math.abs(activeCorrection.doiValue))}`
+    : "";
+  // Extended overwater sheet in use (only aircraft that have one)
+  const overwaterRegistration = tripInfoGetB737AircraftData(aircraftId, rawValues.aircraftRegistration).registration;
+  const showOverwaterNote = Boolean(
+    TRIP_INFO_B737_DOW_TABLES_OVERWATER[overwaterRegistration]
+    && tripInfoNormalizeBooleanValue(rawValues.extendedOverwater, false)
+  );
   const showSpareMlgLoadedNote = includeSpareMlg && isSpareMlgAircraft;
   const showSpareMlgNote = shouldApplySpareMlgCorrection || showSpareMlgLoadedNote;
   const spareMlgNoteLines = shouldApplySpareMlgCorrection
@@ -5362,6 +5385,9 @@ function tripInfoB737ReadAndNormalizeValues(showErrors = true) {
     showSpareMlgNote,
     showSpareMlgLoadedNote,
     spareMlgNoteLines,
+    spareMlgDowCorrectionDisplay,
+    spareMlgDoiCorrectionDisplay,
+    showOverwaterNote,
     flightType,
     flightTypeNote: tripInfoBuildFlightTypeNoteText(flightType),
     showFlightTypeNote: tripInfoBuildFlightTypeNoteText(flightType) !== "",
@@ -6190,6 +6216,10 @@ function tripInfoEstimateRemarksWrappedLineCount(data, maxCharsPerLine) {
 
   if (data.showRemarksCorrection) {
     wrappedLineCount += 3;
+  }
+
+  if (data.showOverwaterNote) {
+    wrappedLineCount += 1;
   }
 
   if (data.showSpareMlgNote) {
