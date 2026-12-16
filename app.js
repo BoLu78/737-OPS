@@ -1,5 +1,5 @@
 // Increment sequentially for every functional release.
-const APP_VERSION = "4.14";
+const APP_VERSION = "4.15";
 const LBS_TO_KG = 0.45359237;
 const US_GALLON_TO_LITERS = 3.785411784;
 const INVALID_ALERT_MESSAGE = "Complete valid fuel data before final comparison.";
@@ -8,13 +8,13 @@ const FUEL_ESTIMATE_DENSITY_KG_PER_L = 0.8;
 const FUEL_DEFAULT_MAIN_TANK_KG = 3800;
 const FUEL_CAPACITY_BY_FAMILY = {
   NG: {
-    label: "B737 NG",
+    label: "B737-800",
     mainTankMax: 3915,
     centerMax: 13066,
     totalMax: 20896,
   },
   MAX: {
-    label: "B737 MAX",
+    label: "B737-8",
     mainTankMax: 3869,
     centerMax: 12990,
     totalMax: 20728,
@@ -29,7 +29,7 @@ const FUEL_TANK_LABELS = {
 };
 const ACN_AIRCRAFT_DATA = {
   "B737 NG": {
-    label: "B737 NG",
+    label: "B737-800",
     referenceLabel: "B737-800",
     maxWeightKg: 79242,
     emptyWeightKg: 41413,
@@ -48,8 +48,8 @@ const ACN_AIRCRAFT_DATA = {
     },
   },
   "B737 MAX": {
-    label: "B737 MAX",
-    referenceLabel: "B737 MAX 8",
+    label: "B737-8",
+    referenceLabel: "B737-8",
     maxWeightKg: 82417,
     emptyWeightKg: 43091,
     tirePsi: 210,
@@ -116,7 +116,7 @@ const ACN_DEFAULTS = {
 const BRAKE_AIRCRAFT_CONFIG = {
   "I-NEOU": {
     aircraftGroup: "NG",
-    aircraftModel: "B737-800 NG",
+    aircraftModel: "B737-800",
     engineModel: "737-800W/CFM56-7B26",
     brakeType: "STEEL",
     coolingTableKey: "NG_STEEL",
@@ -124,7 +124,7 @@ const BRAKE_AIRCRAFT_CONFIG = {
   },
   "I-NEOZ": {
     aircraftGroup: "NG",
-    aircraftModel: "B737-800 NG",
+    aircraftModel: "B737-800",
     engineModel: "737-800W/CFM56-7B26",
     brakeType: "STEEL",
     coolingTableKey: "NG_STEEL",
@@ -132,7 +132,7 @@ const BRAKE_AIRCRAFT_CONFIG = {
   },
   "EI-HIL": {
     aircraftGroup: "NG",
-    aircraftModel: "B737-800 NG",
+    aircraftModel: "B737-800",
     engineModel: "737-800WSFP1/CFM56-7B26",
     brakeType: "CARBON",
     coolingTableKey: "NG_CARBON",
@@ -140,7 +140,7 @@ const BRAKE_AIRCRAFT_CONFIG = {
   },
   "EI-HIM": {
     aircraftGroup: "NG",
-    aircraftModel: "B737-800 NG",
+    aircraftModel: "B737-800",
     engineModel: "737-800WSFP1/CFM56-7B26",
     brakeType: "CARBON",
     coolingTableKey: "NG_CARBON",
@@ -148,7 +148,7 @@ const BRAKE_AIRCRAFT_CONFIG = {
   },
   "EI-JIN": {
     aircraftGroup: "NG",
-    aircraftModel: "B737-800 NG",
+    aircraftModel: "B737-800",
     engineModel: "737-800WSFP1/CFM56-7B26",
     brakeType: "CARBON",
     coolingTableKey: "NG_CARBON",
@@ -156,7 +156,7 @@ const BRAKE_AIRCRAFT_CONFIG = {
   },
   "EI-RZA": {
     aircraftGroup: "MAX",
-    aircraftModel: "B737-8 MAX",
+    aircraftModel: "B737-8",
     engineModel: "737-8/LEAP-1B27",
     brakeType: "CARBON",
     coolingTableKey: "MAX",
@@ -751,131 +751,131 @@ const TRIP_INFO_B737_SPARE_MLG_CORRECTION = {
 };
 const TRIP_INFO_B737_AIRCRAFT_FLEET = [
   {
-    groupLabel: "NG",
+    groupLabel: "B737-800",
     aircraftId: "I-NEOU",
     registration: "I-NEOU",
     family: "NG",
-    variantLabel: "B737-800 NG",
+    variantLabel: "B737-800",
     MZFW: "61688",
     MTOW: "78925",
     MLD: "66224",
   },
   {
-    groupLabel: "NG",
+    groupLabel: "B737-800",
     aircraftId: "I-NEOZ",
     registration: "I-NEOZ",
     family: "NG",
-    variantLabel: "B737-800 NG",
+    variantLabel: "B737-800",
     MZFW: "61688",
     MTOW: "78925",
     MLD: "66224",
   },
   {
-    groupLabel: "NG",
+    groupLabel: "B737-800",
     aircraftId: "EI-HIL",
     registration: "EI-HIL",
     family: "NG",
-    variantLabel: "B737-800 NG",
+    variantLabel: "B737-800",
     MZFW: "61688",
     MTOW: "79015",
     MLD: "66360",
   },
   {
-    groupLabel: "NG",
+    groupLabel: "B737-800",
     aircraftId: "EI-HIM",
     registration: "EI-HIM",
     family: "NG",
-    variantLabel: "B737-800 NG",
+    variantLabel: "B737-800",
     MZFW: "61688",
     MTOW: "79015",
     MLD: "66360",
   },
   {
-    groupLabel: "NG",
+    groupLabel: "B737-800",
     aircraftId: "EI-JIN",
     registration: "EI-JIN",
     family: "NG",
-    variantLabel: "B737-800 NG",
+    variantLabel: "B737-800",
     MZFW: "61688",
     MTOW: "79015",
     MLD: "66360",
   },
   {
-    groupLabel: "MAX",
+    groupLabel: "B737-8",
     aircraftId: "EI-RZA",
     registration: "EI-RZA",
     family: "MAX",
-    variantLabel: "B737-8 MAX",
+    variantLabel: "B737-8",
     MZFW: "65952",
     MTOW: "82190",
     MLD: "69308",
   },
   {
-    groupLabel: "MAX",
+    groupLabel: "B737-8",
     aircraftId: "EI-RZB",
     registration: "EI-RZB",
     family: "MAX",
-    variantLabel: "B737-8 MAX",
+    variantLabel: "B737-8",
     MZFW: "65952",
     MTOW: "82190",
     MLD: "69308",
   },
   {
-    groupLabel: "MAX",
+    groupLabel: "B737-8",
     aircraftId: "EI-RZC",
     registration: "EI-RZC",
     family: "MAX",
-    variantLabel: "B737-8 MAX",
+    variantLabel: "B737-8",
     MZFW: "65952",
     MTOW: "82190",
     MLD: "69308",
   },
   {
-    groupLabel: "MAX",
+    groupLabel: "B737-8",
     aircraftId: "EI-RZD",
     registration: "EI-RZD",
     family: "MAX",
-    variantLabel: "B737-8 MAX",
+    variantLabel: "B737-8",
     MZFW: "65952",
     MTOW: "82190",
     MLD: "69308",
   },
   {
-    groupLabel: "MAX",
+    groupLabel: "B737-8",
     aircraftId: "EI-RZE",
     registration: "EI-RZE",
     family: "MAX",
-    variantLabel: "B737-8 MAX",
+    variantLabel: "B737-8",
     MZFW: "65952",
     MTOW: "82190",
     MLD: "69308",
   },
   {
-    groupLabel: "MAX",
+    groupLabel: "B737-8",
     aircraftId: "EI-RZF",
     registration: "EI-RZF",
     family: "MAX",
-    variantLabel: "B737-8 MAX",
+    variantLabel: "B737-8",
     MZFW: "65952",
     MTOW: "82190",
     MLD: "69308",
   },
   {
-    groupLabel: "MAX",
+    groupLabel: "B737-8",
     aircraftId: "EI-RZG",
     registration: "EI-RZG",
     family: "MAX",
-    variantLabel: "B737-8 MAX",
+    variantLabel: "B737-8",
     MZFW: "65952",
     MTOW: "82190",
     MLD: "69308",
   },
   {
-    groupLabel: "MAX",
+    groupLabel: "B737-8",
     aircraftId: "EI-RZH",
     registration: "EI-RZH",
     family: "MAX",
-    variantLabel: "B737-8 MAX",
+    variantLabel: "B737-8",
     MZFW: "65952",
     MTOW: "82190",
     MLD: "69308",
@@ -910,7 +910,7 @@ const TRIP_INFO_B737_DEFAULTS = {
   remarksFreeText: "",
   remarksPresetSelections: [],
   aircraftRegistration: "I-NEOU",
-  aircraftType: "B737-800 NG",
+  aircraftType: "B737-800",
   captainName: "",
   dow: "",
   doi: "",
@@ -3564,6 +3564,10 @@ function tripInfoBuildPreviewSvg(data) {
     `.trim()
     : buildSvgField(topRows.aircraftType, data.aircraftTypeOutputDisplay || data.aircraftType, {
       label: "A/C Type",
+      // "B737-800" is longer than the short underline: slightly smaller so it stays on it
+      valueFontSize: String(data.aircraftTypeOutputDisplay || data.aircraftType).length > 6
+        ? valueFontSize * 0.82
+        : valueFontSize,
     });
   const logoMarkup = tripInfoLogoDataUrl
     ? `<image href="${tripInfoEscapeAttribute(tripInfoLogoDataUrl)}" x="${tripInfoFormatSvgNumber(
@@ -5327,10 +5331,9 @@ function tripInfoB737ReadAndNormalizeValues(showErrors = true) {
   const correctedDoiValue = hasActiveCorrection ? doiValue + activeCorrection.doiValue : doiValue;
   const correctedDowKgDisplay = tripInfoBuildPrintedKgDisplay(correctedDowKg, hasActiveCorrection);
   const correctedDoiDisplay = tripInfoBuildPrintedDoiDisplay(correctedDoiValue, hasActiveCorrection);
-  const aircraftTypeOutputDisplay = aircraftType === "B737-8 MAX" ? "B738 M" : aircraftType;
-  const aircraftTypeOutputLines = aircraftType === "B737-800 NG"
-    ? ["B737-800", "NG"]
-    : null;
+  // printed A/C Type: "B737-800" or "B737-8" (old saved values "B737-800 NG"/"B737-8 MAX" are mapped too)
+  const aircraftTypeOutputDisplay = aircraftType.replace(/ (NG|MAX)$/, "");
+  const aircraftTypeOutputLines = null;
   const spareMlgDowOriginalDisplay = tripInfoFormatKgValue(dowKg);
   const spareMlgDowCorrectedDisplay = tripInfoFormatKgValue(correctedDowKg);
   const spareMlgDoiOriginalDisplay = tripInfoFormatDoiValue(doiValue);
